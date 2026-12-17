@@ -1,0 +1,65 @@
+name: Load step
+run-name: Load step
+on:
+  workflow_dispatch:
+    inputs:
+      drivers: { required: true, description: '0-500' }
+      customers: { required: true, description: '0-600' }
+      driver_mode: { type: choice, options: [foreground, background], default: foreground }
+      hold: { default: '180', description: Seconds at full load }
+      cycle: { default: '600', description: Seconds between bookings of one customer }
+permissions:
+  contents: read
+concurrency:
+  group: load
+  cancel-in-progress: false
+jobs:
+  plan:
+    if: github.actor == 'karzheen' && github.triggering_actor == 'karzheen' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      start: ${{ steps.plan.outputs.start }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          LT_DRIVERS: ${{ inputs.drivers }}
+          LT_CUSTOMERS: ${{ inputs.customers }}
+        run: node run.mjs plan >> "$GITHUB_OUTPUT"
+  step:
+    needs: plan
+    if: github.actor == 'karzheen' && github.triggering_actor == 'karzheen' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: true
+      matrix:
+        range: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download k6 (fixed version and checksum)
+        run: |
+          set -euo pipefail
+          curl -fsSL -o k6.tar.gz https://github.com/grafana/k6/releases/download/v2.3.0/k6-v2.3.0-linux-amd64.tar.gz
+          echo '39c3117b6af817592dcd0ce4242105c0a7af10948c2a425306f0be8f7a8a8ab1  k6.tar.gz' | sha256sum -c -
+          tar -xzf k6.tar.gz --strip-components=1 k6-v2.3.0-linux-amd64/k6
+      - name: Load step
+        env:
+          LOADTEST_HEADER_SECRET: ${{ secrets.LOADTEST_HEADER_SECRET }}
+          LT_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          LT_API: ${{ secrets.LT_API }}
+          LT_SUPABASE: ${{ secrets.LT_SUPABASE }}
+          LT_RANGE: ${{ matrix.range }}
+          LT_START: ${{ needs.plan.outputs.start }}
+          LT_RAMP: '75'
+          LT_HOLD: ${{ inputs.hold }}
+          LT_CYCLE: ${{ inputs.cycle }}
+          LT_DRIVER_MODE: ${{ inputs.driver_mode }}
+          K6: ./k6
+        run: exec node run.mjs run
