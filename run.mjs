@@ -8,12 +8,13 @@ import { constants, createCipheriv, createDecipheriv, privateDecrypt, publicEncr
 import { closeSync, openSync, readFileSync, readSync, rmSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-// One address carries few phones, as in real life.
-const DRIVERS_PER_RUNNER = 25, CUSTOMERS_PER_RUNNER = 30, MAX_RUNNERS = 20;
+// One address carries few phones, as in real life: 25 drivers per runner, and up to 50 (about 13 requests/s, two
+// thirds of nginx's 20/s per address) only when 20 runners are not enough.
+const DRIVERS_PER_RUNNER = 25, MAX_DRIVERS_PER_RUNNER = 50, CUSTOMERS_PER_RUNNER = 30, MAX_RUNNERS = 20;
 export function split(drivers, customers) {
   if (![drivers, customers].every(n => Number.isInteger(n) && n >= 0) || drivers + customers === 0) throw new Error('Drivers and customers must be whole numbers, not both 0.');
-  const runners = Math.max(Math.ceil(drivers / DRIVERS_PER_RUNNER), Math.ceil(customers / CUSTOMERS_PER_RUNNER));
-  if (runners > MAX_RUNNERS) throw new Error(`Too many phones for ${MAX_RUNNERS} runners.`);
+  const runners = Math.min(MAX_RUNNERS, Math.max(Math.ceil(drivers / DRIVERS_PER_RUNNER), Math.ceil(customers / CUSTOMERS_PER_RUNNER)));
+  if (Math.ceil(drivers / runners) > MAX_DRIVERS_PER_RUNNER || Math.ceil(customers / runners) > CUSTOMERS_PER_RUNNER) throw new Error(`Too many phones for ${MAX_RUNNERS} runners.`);
   const part = (total, i) => { const from = Math.floor(total * i / runners), to = Math.floor(total * (i + 1) / runners); return [from + 1, to - from]; };
   return Array.from({ length: runners }, (_, i) => { const [d0, dn] = part(drivers, i), [c0, cn] = part(customers, i); return { d0, dn, c0, cn }; });
 }
