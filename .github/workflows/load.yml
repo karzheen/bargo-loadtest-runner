@@ -5,7 +5,7 @@ on:
     inputs:
       drivers: { required: true, description: '0-1000' }
       customers: { required: true, description: '0-600' }
-      driver_mode: { type: choice, options: [foreground, background], default: foreground }
+      driver_mode: { type: choice, options: [foreground, background, step4], default: foreground }
       hold: { default: '180', description: Seconds at full load }
       cycle: { default: '600', description: Seconds between bookings of one customer }
 permissions:

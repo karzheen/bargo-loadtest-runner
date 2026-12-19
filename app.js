@@ -12,6 +12,8 @@ const RANGE = JSON.parse(E.LT_RANGE); // {d0,dn,c0,cn}: first number and how man
 const RAMP = Number(E.LT_RAMP) * 1000, START = Number(E.LT_START), END = START + RAMP + Number(E.LT_HOLD) * 1000;
 const CYCLE = Math.max(180, Number(E.LT_CYCLE)) * 1000; // one booking per customer per cycle
 const BACKGROUND = E.LT_DRIVER_MODE === 'background';
+// step4: the app after step 4 (#176 live events work): one position stream (the 15 s task), a backup job refresh every 10 s.
+const STEP4 = E.LT_DRIVER_MODE === 'step4';
 const DRAIN = 40000;
 const SERVICES = ['water', 'septic', 'pickup', 'truck', 'truck_4ton', 'ateco', 'crane', 'flat_crane', 'motor'];
 
@@ -103,7 +105,8 @@ async function driver(n) {
     loading = true;
     try {
       let confirmed = false;
-      if (reason !== 'event' && online) confirmed = (await rpc(token, 'driver_location', position())).data === true;
+      if (reason === 'backup' && Date.now() - loadedAt < 10000) return;
+      if (reason !== 'event' && reason !== 'backup' && online) confirmed = (await rpc(token, 'driver_location', position())).data === true;
       if (reason === 'tick' && socket.live && confirmed && Date.now() - loadedAt < 15000) return;
       await snapshot();
     } finally { loading = false; if (again) { again = false; refresh('event'); } }
@@ -160,7 +163,7 @@ async function driver(n) {
   // In a pocket a phone learns of an offer by push. Test phones have no push token, so they ask every 15 s instead.
   if (BACKGROUND) timers.push(setInterval(() => refresh('event'), 15000));
   else timers.push(
-    setInterval(() => refresh('tick'), 5000),
+    STEP4 ? setInterval(() => refresh('backup'), 10000) : setInterval(() => refresh('tick'), 5000),
     setInterval(() => check(), 60000),
     setInterval(() => { if (job) socket.send(Object.assign({ type: 'location', speed: 10, heading: 90, at: Date.now() }, at)); }, 1000),
   );
